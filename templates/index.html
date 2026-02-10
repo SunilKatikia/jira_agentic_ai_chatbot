@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agentic AI Jira Chatbot</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f172a;
+        --panel: #111827;
+        --panel-2: #1f2937;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --primary: #38bdf8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: radial-gradient(circle at 15% 10%, #1e3a8a 0, var(--bg) 40%);
+        color: var(--text);
+        min-height: 100vh;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        min-height: 100vh;
+      }
+      .sidebar {
+        border-right: 1px solid #334155;
+        padding: 1rem;
+        background: rgba(15, 23, 42, 0.7);
+        backdrop-filter: blur(8px);
+      }
+      .sidebar h2 { margin-top: 0; }
+      .chip {
+        display: inline-block;
+        margin: 0.2rem;
+        padding: 0.3rem 0.6rem;
+        border-radius: 999px;
+        background: #0ea5e9;
+        color: #082f49;
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+      .main {
+        display: flex;
+        flex-direction: column;
+        padding: 1.25rem;
+        gap: 1rem;
+      }
+      .chat-window {
+        background: rgba(17, 24, 39, 0.9);
+        border: 1px solid #334155;
+        border-radius: 14px;
+        padding: 1rem;
+        flex: 1;
+        overflow-y: auto;
+      }
+      .msg {
+        max-width: 80%;
+        margin-bottom: 0.8rem;
+        padding: 0.75rem 0.9rem;
+        border-radius: 12px;
+        white-space: pre-wrap;
+      }
+      .user { background: #0c4a6e; margin-left: auto; }
+      .bot { background: var(--panel-2); border: 1px solid #374151; }
+      form {
+        display: flex;
+        gap: 0.6rem;
+      }
+      input {
+        flex: 1;
+        padding: 0.85rem;
+        border-radius: 10px;
+        border: 1px solid #374151;
+        background: #0b1220;
+        color: var(--text);
+      }
+      button {
+        background: var(--primary);
+        border: none;
+        color: #082f49;
+        font-weight: 700;
+        border-radius: 10px;
+        padding: 0.8rem 1rem;
+        cursor: pointer;
+      }
+      .muted { color: var(--muted); font-size: 0.9rem; }
+      @media (max-width: 900px) {
+        .layout { grid-template-columns: 1fr; }
+        .sidebar { border-right: none; border-bottom: 1px solid #334155; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <h2>Session Context</h2>
+        <p class="muted">Guardrail profile</p>
+        <p class="muted">{{ system_instruction }}</p>
+        <hr />
+        <h3>Referenced Tickets</h3>
+        <div id="ticket-list" class="muted">No tickets yet.</div>
+      </aside>
+
+      <main class="main">
+        <h1>Agentic AI Jira Chatbot</h1>
+        <div id="chat-window" class="chat-window"></div>
+
+        <form id="chat-form">
+          <input
+            id="message"
+            name="message"
+            autocomplete="off"
+            placeholder="Try: show PROJ-123 | search project = PROJ AND status = \"To Do\""
+            required
+          />
+          <button type="submit">Send</button>
+        </form>
+      </main>
+    </div>
+
+    <script>
+      const form = document.getElementById("chat-form");
+      const messageInput = document.getElementById("message");
+      const chatWindow = document.getElementById("chat-window");
+      const ticketList = document.getElementById("ticket-list");
+
+      function appendMessage(text, role = "bot") {
+        const messageEl = document.createElement("div");
+        messageEl.className = `msg ${role}`;
+        messageEl.textContent = text;
+        chatWindow.appendChild(messageEl);
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+      }
+
+      function renderTicketKeys(ticketKeys = []) {
+        if (!ticketKeys.length) {
+          ticketList.textContent = "No tickets yet.";
+          return;
+        }
+
+        ticketList.innerHTML = "";
+        ticketKeys.forEach((key) => {
+          const chip = document.createElement("span");
+          chip.className = "chip";
+          chip.textContent = key;
+          ticketList.appendChild(chip);
+        });
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const message = messageInput.value.trim();
+        if (!message) return;
+
+        appendMessage(message, "user");
+        messageInput.value = "";
+
+        try {
+          const response = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message }),
+          });
+
+          const data = await response.json();
+          if (!response.ok) {
+            appendMessage(data.error || "Request failed.", "bot");
+            renderTicketKeys(data.ticket_keys || []);
+            return;
+          }
+
+          appendMessage(data.reply || "No reply generated.", "bot");
+          renderTicketKeys(data.ticket_keys || []);
+        } catch (error) {
+          appendMessage(`Network error: ${error.message}`, "bot");
+        }
+      });
+
+      appendMessage("Welcome! Ask me about your Jira tickets.", "bot");
+    </script>
+  </body>
+</html>
